@@ -28,6 +28,8 @@ Publiczny adres API: https://atlantyda.onrender.com
 
 Pierwsze wdrożenie: 1 listopada 2026. Aplikacja stoi na darmowym planie Render i jest utrzymywana do 1 grudnia 2026.
 
+Drugie wdrożenie: 19 grudnia 2026. Aplikacja stoi na darmowym planie Render i jest utrzymywana do 18 stycznia.
+
 Darmowa instancja usypia się po okresie bezczynności - 15 minut. Render podaje: „Your free instance will spin down with inactivity, which can delay requests by 50 seconds or more.” Pierwsze żądanie po uśpieniu może więc zająć około 50 sekund lub dłużej. Kolejne żądania, gdy instancja już działa, odpowiadają od razu. Sprawdzenie, czy usługa wstała: https://atlantyda.onrender.com/api/health
 
 ## Uruchomienie lokalne
