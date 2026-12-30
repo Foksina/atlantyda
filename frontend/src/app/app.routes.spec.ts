@@ -1,22 +1,46 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TestBed } from '@angular/core/testing';
+import { EMPTY } from 'rxjs';
 
+import { apiErrorInterceptor } from './core/api/api-error.interceptor';
+import { MEASUREMENT_STREAM } from './core/api/measurement-stream';
+import { API_TIMEOUT_MS, API_URL } from './core/config/api-url';
 import { routes } from './app.routes';
 
 describe('application routes', () => {
+  let http: HttpTestingController;
+
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes)],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(withInterceptors([apiErrorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: API_URL, useValue: 'http://api.test/api' },
+        { provide: API_TIMEOUT_MS, useValue: 1000 },
+        { provide: MEASUREMENT_STREAM, useValue: { listen: () => EMPTY } },
+      ],
     });
+    http = TestBed.inject(HttpTestingController);
   });
 
-  it('shows the shell and the temporary measurements view', async () => {
+  afterEach(() => {
+    for (const request of http.match(() => true)) {
+      request.flush([]);
+    }
+    http.verify();
+  });
+
+  it('shows the shell and the measurements view', async () => {
     const harness = await RouterTestingHarness.create('/pomiary');
+    await flushMeasurements(harness, http);
     const page = harness.fixture.nativeElement as HTMLElement;
 
     expect(page.querySelector('h1')?.textContent).toContain('Pomiary');
-    expect(page.textContent).toContain('Publiczny podgląd pomiarów nie jest jeszcze gotowy.');
+    expect(page.textContent).toContain('Brak pomiarów do wyświetlenia.');
     expect(page.textContent).toContain('Niezalogowano');
     expect(page.querySelector('footer')?.textContent).toContain('Atlantyda');
     const current = page.querySelector('.nav__link.is-active');
@@ -55,4 +79,16 @@ function pageHeading(harness: RouterTestingHarness): string {
 
 function pageText(harness: RouterTestingHarness): string {
   return (harness.fixture.nativeElement as HTMLElement).textContent ?? '';
+}
+
+async function flushMeasurements(
+  harness: RouterTestingHarness,
+  http: HttpTestingController,
+): Promise<void> {
+  await harness.fixture.whenStable();
+  for (const request of http.match(() => true)) {
+    request.flush([]);
+  }
+  harness.fixture.detectChanges();
+  await harness.fixture.whenStable();
 }

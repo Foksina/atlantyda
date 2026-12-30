@@ -16,11 +16,11 @@ export const routes: Routes = [
     loadComponent: () => import('./core/layout/shell').then((module) => module.Shell),
     children: [
       { path: '', pathMatch: 'full', redirectTo: '/pomiary' },
-      tymczasowy(
-        'pomiary',
-        'Pomiary',
-        'Publiczny podgląd pomiarów nie jest jeszcze gotowy. Wykres i tabela pojawią się w kolejnym etapie.',
-      ),
+      {
+        path: 'pomiary',
+        loadComponent: () => import('./features/pomiary/pomiary').then((module) => module.Pomiary),
+        title: 'Pomiary — Atlantyda',
+      },
       tymczasowy(
         'serie',
         'Serie pomiarowe',

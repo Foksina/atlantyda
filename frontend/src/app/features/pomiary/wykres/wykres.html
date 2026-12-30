@@ -1,0 +1,75 @@
+<section
+  class="panel"
+  [attr.aria-busy]="state().status === 'loading'"
+  aria-labelledby="wykres-tytul"
+>
+  @let current = state();
+  <div class="head">
+    <h2 id="wykres-tytul">Pomiary w czasie</h2>
+    @if (current.status === 'ready' || current.status === 'empty') {
+      <div class="live">
+        <p class="live__status" [class.live__status--paused]="!live()" role="status">
+          <span class="live__dot" aria-hidden="true"></span>
+          {{ live() ? 'Podgląd na żywo' : 'Podgląd zatrzymany' }}
+        </p>
+        <button
+          type="button"
+          class="live__toggle"
+          [class.live__toggle--resume]="!live()"
+          (click)="toggleLive()"
+        >
+          {{ live() ? 'Zatrzymaj' : 'Wznów' }}
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (current.status === 'loading') {
+    <p class="status" role="status">Pobieranie pomiarów…</p>
+  } @else if (current.status === 'error') {
+    <div class="status status--error" role="alert">
+      <p>{{ current.message }}</p>
+      <button type="button" (click)="reload()">Spróbuj ponownie</button>
+    </div>
+  } @else if (current.status === 'empty') {
+    <p class="status" role="status">Brak pomiarów do wyświetlenia.</p>
+  } @else {
+    <p class="caption">
+      Oś pozioma to czas pomiaru, a oś pionowa wartość. Serie o różnych jednostkach mają osobne
+      osie.
+    </p>
+    <div class="plot">
+      <canvas #plot aria-hidden="true"></canvas>
+    </div>
+    @if (current.note) {
+      <p class="note">{{ current.note }}</p>
+    }
+    <ul class="legend">
+      @for (line of current.summary.lines; track line.seriesId) {
+        <li [class.legend__off]="!plotted(line, current.model)">
+          <span class="swatch" [style.background]="line.color" aria-hidden="true"></span>
+          <span
+            >{{ line.name }}
+            @if (line.unit) {
+              ({{ line.unit }})
+            }
+            @if (!plotted(line, current.model)) {
+              — poza bieżącym zakresem
+            }
+          </span>
+        </li>
+      }
+    </ul>
+    <section class="readout" aria-label="Odczyt serii">
+      <h3>Odczyt serii</h3>
+      <ul>
+        @for (line of current.summary.lines; track line.seriesId) {
+          <li>
+            <span class="readout__name">{{ line.name }}</span>
+            <span>{{ reading(line) }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</section>
