@@ -14,9 +14,11 @@ import { MEASUREMENT_PLOT, WykresPomiarow } from './wykres';
 
 const update = vi.fn();
 const destroy = vi.fn();
+const highlight = vi.fn();
 const mount = vi.fn<(canvas: HTMLCanvasElement, model: ChartModel) => PlotHandle>(() => ({
   destroy,
   update,
+  highlight,
 }));
 
 const apiUrl = 'http://api.test/api';
@@ -29,6 +31,7 @@ describe('WykresPomiarow', () => {
   beforeEach(() => {
     mount.mockClear();
     update.mockClear();
+    highlight.mockClear();
     destroy.mockClear();
     events = new Subject<Measurement>();
     TestBed.configureTestingModule({
@@ -237,6 +240,30 @@ describe('WykresPomiarow', () => {
     fixture.detectChanges();
 
     expect(text(fixture)).toContain('ostatnia wartość 14 °C');
+  });
+
+  it('highlights the selected measurement on the mounted chart', async () => {
+    fixture.detectChanges();
+    flush({
+      series: [
+        {
+          id: 4,
+          name: 'Temperatura wody',
+          minValue: 4,
+          maxValue: 28,
+          color: '#1f77b4',
+          unit: '°C',
+        },
+      ],
+      measurements: [{ id: 1, seriesId: 4, value: 12, timestamp: '2026-11-01T12:00:00Z' }],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('selectedId', '1');
+    fixture.detectChanges();
+
+    expect(highlight).toHaveBeenCalledWith('1');
   });
 });
 

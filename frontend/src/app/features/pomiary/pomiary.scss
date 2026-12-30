@@ -97,8 +97,81 @@
   border-radius: 0.2rem;
 }
 
+.table-panel {
+  margin-top: 1rem;
+  padding: 1rem 1.1rem 1.15rem;
+  border: 1px solid #d5e1ec;
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.table-panel h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.table-panel__hint {
+  margin: 0.4rem 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.table-wrap {
+  max-height: 22rem;
+  overflow: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid #e3edf5;
+  text-align: left;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  background: #f4f8fb;
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover,
+tbody tr.is-selected {
+  background: #e7f1fb;
+}
+
+tbody tr:focus-visible {
+  outline: 3px solid var(--active);
+  outline-offset: -3px;
+}
+
+.series-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
 @media (max-width: 22.5rem) {
-  .filters {
+  .filters,
+  .table-panel {
     padding-inline: 0.75rem;
   }
 
@@ -108,5 +181,20 @@
   .filters input[type='datetime-local'] {
     min-width: 0;
     width: 100%;
+  }
+}
+
+@media print {
+  .table-panel__hint {
+    display: none;
+  }
+
+  .table-wrap {
+    max-height: none;
+    overflow: visible;
+  }
+
+  tbody tr {
+    cursor: default;
   }
 }

@@ -4,9 +4,10 @@ import { catchError, of } from 'rxjs';
 
 import { toApiError } from '../../core/api/api-error';
 import { SeriesService } from '../../core/api/series.service';
-import type { MeasurementQuery } from '../../models/measurement';
+import type { Measurement, MeasurementQuery } from '../../models/measurement';
 import type { Series } from '../../models/series';
-import { WykresPomiarow } from './wykres/wykres';
+import { formatStamp, formatValue } from './wykres/chart-model';
+import { WykresPomiarow, type ChartSnapshot } from './wykres/wykres';
 import {
   CLOCK,
   RANGE_PRESETS,
@@ -36,9 +37,22 @@ export class Pomiary {
   protected readonly rangeError = signal<string | null>(null);
   protected readonly applied = signal<MeasurementQuery>({});
   protected readonly reloadToken = signal(0);
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly snapshot = signal<ChartSnapshot>({
+    status: 'loading',
+    series: [],
+    measurements: [],
+  });
 
   protected readonly windowMs = computed(() => slideMs(this.preset()));
   protected readonly focusLatest = computed(() => this.preset() === 'all');
+  protected readonly rows = computed(() => {
+    const names = new Map(this.snapshot().series.map((item) => [String(item.id), item]));
+    return [...this.snapshot().measurements]
+      .slice()
+      .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))
+      .map((measurement) => rowOf(measurement, names.get(String(measurement.seriesId))));
+  });
 
   constructor() {
     this.seriesApi
@@ -58,6 +72,7 @@ export class Pomiary {
   protected toggleSeries(id: string, checked: boolean): void {
     const next = checked ? [...this.selected(), id] : this.selected().filter((item) => item !== id);
     this.selected.set(next);
+    this.selectedId.set(null);
     this.applyRange();
   }
 
@@ -89,11 +104,24 @@ export class Pomiary {
       return;
     }
     this.applied.set(result.query);
+    this.selectedId.set(null);
   }
 
   protected refresh(): void {
     this.applyRange();
     this.reloadToken.update((value) => value + 1);
+  }
+
+  protected choose(id: string): void {
+    this.selectedId.update((current) => (current === id ? null : id));
+  }
+
+  protected onSnapshot(snapshot: ChartSnapshot): void {
+    this.snapshot.set(snapshot);
+    const selected = this.selectedId();
+    if (selected !== null && !snapshot.measurements.some((item) => String(item.id) === selected)) {
+      this.selectedId.set(null);
+    }
   }
 
   protected printView(): void {
@@ -115,4 +143,16 @@ export class Pomiary {
   protected showChart(): boolean {
     return this.series().length === 0 || this.selected().length > 0;
   }
+}
+
+function rowOf(measurement: Measurement, series: Series | undefined) {
+  const time = Date.parse(measurement.timestamp);
+  return {
+    id: String(measurement.id),
+    time: Number.isFinite(time) ? formatStamp(time) : measurement.timestamp,
+    series: series?.name ?? String(measurement.seriesId),
+    value: formatValue(measurement.value),
+    unit: series?.unit?.trim() || '—',
+    color: series?.color ?? '#1f77b4',
+  };
 }

@@ -11,6 +11,7 @@ import { Pomiary } from './pomiary';
 import { MEASUREMENT_PLOT } from './wykres/wykres';
 import { CLOCK } from './zakres';
 
+const highlight = vi.fn();
 const apiUrl = 'http://api.test/api';
 const now = Date.parse('2026-11-01T12:10:00Z');
 
@@ -31,6 +32,7 @@ describe('Pomiary', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    highlight.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([apiErrorInterceptor])),
@@ -41,7 +43,7 @@ describe('Pomiary', () => {
         { provide: MEASUREMENT_STREAM, useValue: { listen: () => EMPTY } },
         {
           provide: MEASUREMENT_PLOT,
-          useValue: () => ({ destroy: vi.fn(), update: vi.fn() }),
+          useValue: () => ({ destroy: vi.fn(), update: vi.fn(), highlight }),
         },
       ],
     });
@@ -53,7 +55,7 @@ describe('Pomiary', () => {
     http.verify();
   });
 
-  it('shows filters and the chart series', async () => {
+  it('shows filters, the chart series and a table of measurements', async () => {
     fixture.detectChanges();
     await flushPage(fixture, http, {
       series,
@@ -65,9 +67,25 @@ describe('Pomiary', () => {
 
     const page = fixture.nativeElement as HTMLElement;
     expect(page.textContent).toContain('Zakres czasu');
-    expect(page.querySelector('table')).toBeNull();
+    expect(page.textContent).toContain('Tabela pomiarów');
     expect(page.textContent).toContain('Temperatura wody');
     expect(page.textContent).toContain('35,1');
+    expect(page.querySelectorAll('tbody tr')).toHaveLength(2);
+  });
+
+  it('highlights the chart point after a table row is chosen', async () => {
+    fixture.detectChanges();
+    await flushPage(fixture, http, {
+      series,
+      measurements: [{ id: 1, seriesId: 4, value: 12.5, timestamp: '2026-11-01T12:00:00Z' }],
+    });
+
+    const row = fixture.nativeElement.querySelector('tbody tr') as HTMLTableRowElement;
+    row.click();
+    fixture.detectChanges();
+
+    expect(row.classList.contains('is-selected')).toBe(true);
+    expect(highlight).toHaveBeenCalledWith('1');
   });
 
   it('asks for a series when every checkbox is cleared', async () => {

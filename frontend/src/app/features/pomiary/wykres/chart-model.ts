@@ -15,6 +15,7 @@ export const CHART_GAP_MS = 10 * 60 * 1000;
 export type ChartPointStyle = (typeof POINT_STYLES)[number];
 
 export interface ChartReading {
+  id: string;
   time: number;
   value: number;
 }
@@ -68,7 +69,7 @@ export function buildChartModel(
       return;
     }
     const bucket = grouped.get(key) ?? [];
-    bucket.push({ reading: { time, value: measurement.value }, order });
+    bucket.push({ reading: { id: idKey(measurement.id), time, value: measurement.value }, order });
     grouped.set(key, bucket);
   });
 

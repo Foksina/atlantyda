@@ -76,6 +76,54 @@
     [query]="applied()"
     [slideMs]="windowMs()"
     [focusLatest]="focusLatest()"
+    [selectedId]="selectedId()"
     [reloadToken]="reloadToken()"
+    (snapshot)="onSnapshot($event)"
   />
+}
+
+@if (rows().length > 0 && rangeError() === null) {
+  <section class="table-panel" aria-labelledby="tabela-tytul">
+    <h2 id="tabela-tytul">Tabela pomiarów</h2>
+    <p class="table-panel__hint">
+      Wybierz wiersz, aby wyróżnić odpowiadający mu punkt na wykresie.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <caption class="visually-hidden">
+          Pomiary w wybranym zakresie czasu i seriach
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Czas pomiaru</th>
+            <th scope="col">Seria</th>
+            <th scope="col">Wartość</th>
+            <th scope="col">Jednostka</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr
+              [class.is-selected]="selectedId() === row.id"
+              [attr.aria-selected]="selectedId() === row.id"
+              tabindex="0"
+              (click)="choose(row.id)"
+              (keydown.enter)="choose(row.id)"
+              (keydown.space)="choose(row.id); $event.preventDefault()"
+            >
+              <td>{{ row.time }}</td>
+              <td>
+                <span class="series-cell">
+                  <span class="swatch" [style.background]="row.color" aria-hidden="true"></span>
+                  {{ row.series }}
+                </span>
+              </td>
+              <td>{{ row.value }}</td>
+              <td>{{ row.unit }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
 }

@@ -17,14 +17,16 @@ const GRID = '#d5e1ec';
 
 export interface PlotHandle {
   update(model: ChartModel): void;
+  highlight(measurementId: string | null): void;
   destroy(): void;
 }
 
 export function mountPlot(canvas: HTMLCanvasElement, model: ChartModel): PlotHandle {
   let current = model;
+  let selectedId: string | null = null;
   const chart = new Chart(canvas, {
     type: 'line',
-    data: { datasets: datasets(current) },
+    data: { datasets: datasets(current, selectedId) },
     options: {
       responsive: true,
       maintainAspectRatio: false,
@@ -56,8 +58,13 @@ export function mountPlot(canvas: HTMLCanvasElement, model: ChartModel): PlotHan
   return {
     update(next) {
       current = next;
-      chart.data.datasets = datasets(next);
+      chart.data.datasets = datasets(next, selectedId);
       chart.options.scales = scalesFor(next) as never;
+      chart.update();
+    },
+    highlight(measurementId) {
+      selectedId = measurementId;
+      chart.data.datasets = datasets(current, selectedId);
       chart.update();
     },
     destroy: () => chart.destroy(),
@@ -124,7 +131,7 @@ export function scalesFor(model: ChartModel): Record<string, object> {
   return scales;
 }
 
-function datasets(model: ChartModel) {
+function datasets(model: ChartModel, selectedId: string | null) {
   const front = model.lines.length;
   return model.lines.map((line, index) => ({
     label: line.name,
@@ -140,9 +147,10 @@ function datasets(model: ChartModel) {
     tension: 0.15,
     borderWidth: 2,
     borderCapStyle: 'round' as const,
-    pointRadius: line.points.length > 40 ? 0 : 4,
+    pointRadius: (context: { raw: unknown }) =>
+      pointId(context.raw) === selectedId ? 8 : line.points.length > 40 ? 0 : 4,
     pointHoverRadius: 6,
-    pointBorderWidth: 2,
+    pointBorderWidth: (context: { raw: unknown }) => (pointId(context.raw) === selectedId ? 3 : 2),
     pointBorderColor: '#ffffff',
     pointBackgroundColor: line.color,
     spanGaps: false,
@@ -150,15 +158,23 @@ function datasets(model: ChartModel) {
 }
 
 function lineData(points: ChartModel['lines'][number]['points']) {
-  const data: { x: number; y: number | null }[] = [];
+  const data: { x: number; y: number | null; id?: string }[] = [];
   for (const [index, point] of points.entries()) {
     const previous = points[index - 1];
     if (previous !== undefined && point.time - previous.time > CHART_GAP_MS) {
       data.push({ x: previous.time + 1, y: null });
     }
-    data.push({ x: point.time, y: point.value });
+    data.push({ x: point.time, y: point.value, id: point.id });
   }
   return data;
+}
+
+function pointId(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null || !('id' in raw)) {
+    return null;
+  }
+  const id = (raw as { id?: unknown }).id;
+  return typeof id === 'string' ? id : null;
 }
 
 function timeSpan(model: ChartModel): number {

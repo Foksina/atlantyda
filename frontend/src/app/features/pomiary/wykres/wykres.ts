@@ -7,6 +7,7 @@ import {
   inject,
   InjectionToken,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -40,6 +41,12 @@ export const MEASUREMENT_PLOT = new InjectionToken<
 
 const RESULT_LIMIT = 10_000;
 
+export interface ChartSnapshot {
+  status: ViewState['status'];
+  series: readonly Series[];
+  measurements: readonly Measurement[];
+}
+
 type ViewState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
@@ -63,7 +70,9 @@ export class WykresPomiarow {
   readonly query = input<MeasurementQuery>({});
   readonly slideMs = input<number | null>(null);
   readonly focusLatest = input(true);
+  readonly selectedId = input<string | null>(null);
   readonly reloadToken = input(0);
+  readonly snapshot = output<ChartSnapshot>();
 
   private readonly seriesApi = inject(SeriesService);
   private readonly measurementsApi = inject(MeasurementService);
@@ -99,6 +108,10 @@ export class WykresPomiarow {
       onCleanup(() => subscription.unsubscribe());
     });
 
+    effect(() => {
+      this.snapshot.emit(snapshotOf(this.state()));
+    });
+
     effect((onCleanup) => {
       const query = this.query();
       if (!this.listening()) {
@@ -121,12 +134,18 @@ export class WykresPomiarow {
       }
       const handle = this.plot(canvas, current.model);
       this.handle = handle;
+      handle.highlight(untracked(() => this.selectedId()));
       onCleanup(() => {
         handle.destroy();
         if (this.handle === handle) {
           this.handle = null;
         }
       });
+    });
+
+    effect(() => {
+      const selected = this.selectedId();
+      this.handle?.highlight(selected);
     });
   }
 
@@ -197,6 +216,7 @@ export class WykresPomiarow {
         this.state.set(next);
         if (next.status === 'ready') {
           this.handle?.update(next.model);
+          this.handle?.highlight(this.selectedId());
         }
       });
   }
@@ -223,6 +243,7 @@ export class WykresPomiarow {
     this.state.set(view);
     if (view.status === 'ready') {
       this.handle?.update(view.model);
+      this.handle?.highlight(this.selectedId());
     }
   }
 
@@ -250,6 +271,13 @@ export class WykresPomiarow {
       measurements: visible,
     };
   }
+}
+
+function snapshotOf(state: ViewState): ChartSnapshot {
+  if (state.status === 'loading' || state.status === 'error') {
+    return { status: state.status, series: [], measurements: [] };
+  }
+  return { status: state.status, series: state.series, measurements: state.measurements };
 }
 
 function chartNote(
