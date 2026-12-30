@@ -182,6 +182,18 @@ canvas {
   font-weight: 700;
 }
 
+@media print {
+  .live,
+  .status button {
+    display: none;
+  }
+
+  .plot {
+    height: 16rem;
+    break-inside: avoid;
+  }
+}
+
 @media (max-width: 22.5rem) {
   .panel {
     padding-inline: 0.75rem;

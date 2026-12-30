@@ -28,8 +28,14 @@ describe('application routes', () => {
   });
 
   afterEach(() => {
-    for (const request of http.match(() => true)) {
-      request.flush([]);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const pending = http.match(() => true);
+      if (pending.length === 0) {
+        break;
+      }
+      for (const request of pending) {
+        request.flush([]);
+      }
     }
     http.verify();
   });
@@ -85,10 +91,16 @@ async function flushMeasurements(
   harness: RouterTestingHarness,
   http: HttpTestingController,
 ): Promise<void> {
-  await harness.fixture.whenStable();
-  for (const request of http.match(() => true)) {
-    request.flush([]);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await harness.fixture.whenStable();
+    const pending = http.match(() => true);
+    if (pending.length === 0) {
+      break;
+    }
+    for (const request of pending) {
+      request.flush([]);
+    }
+    harness.fixture.detectChanges();
   }
-  harness.fixture.detectChanges();
   await harness.fixture.whenStable();
 }

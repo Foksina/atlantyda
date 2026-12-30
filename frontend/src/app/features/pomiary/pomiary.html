@@ -2,4 +2,80 @@
   <h1>Pomiary</h1>
   <p>Wartości zarejestrowane na stacji.</p>
 </header>
-<app-wykres-pomiarow />
+
+<form class="filters no-print" (ngSubmit)="applyRange()">
+  <div class="filters__field">
+    <label for="zakres-czasu">Zakres czasu</label>
+    <select
+      id="zakres-czasu"
+      name="preset"
+      [ngModel]="preset()"
+      (ngModelChange)="changePreset($event)"
+    >
+      @for (item of presets; track item.id) {
+        <option [value]="item.id">{{ item.label }}</option>
+      }
+    </select>
+  </div>
+
+  @if (preset() === 'custom') {
+    <div class="filters__field">
+      <label for="zakres-od">Od</label>
+      <input
+        id="zakres-od"
+        name="fromLocal"
+        type="datetime-local"
+        [ngModel]="fromLocal()"
+        (ngModelChange)="fromLocal.set($event)"
+      />
+    </div>
+    <div class="filters__field">
+      <label for="zakres-do">Do</label>
+      <input
+        id="zakres-do"
+        name="toLocal"
+        type="datetime-local"
+        [ngModel]="toLocal()"
+        (ngModelChange)="toLocal.set($event)"
+      />
+    </div>
+  }
+
+  <fieldset class="filters__series">
+    <legend>Serie pomiarowe</legend>
+    @if (seriesError(); as message) {
+      <p class="filters__error" role="alert">{{ message }}</p>
+    } @else {
+      @for (item of series(); track item.id) {
+        <label class="filters__check">
+          <input
+            type="checkbox"
+            [checked]="seriesChecked(idOf(item))"
+            (change)="toggleSeries(idOf(item), checkedOf($event))"
+          />
+          <span class="swatch" [style.background]="item.color" aria-hidden="true"></span>
+          {{ item.name }}
+        </label>
+      }
+    }
+  </fieldset>
+
+  <div class="filters__actions">
+    <button type="submit">Zastosuj</button>
+    <button type="button" class="filters__ghost" (click)="refresh()">Odśwież dane</button>
+    <button type="button" class="filters__ghost" (click)="printView()">Drukuj</button>
+  </div>
+
+  @if (rangeError(); as message) {
+    <p class="filters__error" role="alert">{{ message }}</p>
+  }
+</form>
+
+@if (showChart() && rangeError() === null) {
+  <app-wykres-pomiarow
+    [query]="applied()"
+    [slideMs]="windowMs()"
+    [focusLatest]="focusLatest()"
+    [reloadToken]="reloadToken()"
+  />
+}

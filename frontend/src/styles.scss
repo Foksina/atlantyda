@@ -34,3 +34,34 @@ body {
   outline: 3px solid var(--active);
   outline-offset: 3px;
 }
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  .no-print,
+  .skip,
+  .nav,
+  .who {
+    display: none !important;
+  }
+
+  .frame {
+    display: block;
+    min-height: 0;
+  }
+
+  .mast,
+  .colophon,
+  .workspace {
+    background: #fff;
+    color: #132033;
+  }
+
+  .tagline,
+  .colophon,
+  .colophon__name {
+    color: #132033;
+  }
+}

@@ -20,6 +20,7 @@ import { MeasurementService } from '../../../core/api/measurement.service';
 import { SeriesService } from '../../../core/api/series.service';
 import type { Measurement, MeasurementQuery } from '../../../models/measurement';
 import type { Series } from '../../../models/series';
+import { CLOCK, measurementVisible } from '../zakres';
 import {
   appendMeasurement,
   buildChartModel,
@@ -58,17 +59,27 @@ type ViewState =
   styleUrl: './wykres.scss',
 })
 export class WykresPomiarow {
-  /** Zapytanie pomiarów. Filtry z kolejnego etapu mogą je podstawić bez zmiany wykresu. */
+  /** Zapytanie pomiarów. Filtry widoku podstawiają zakres czasu i wybrane serie. */
   readonly query = input<MeasurementQuery>({});
+  readonly slideMs = input<number | null>(null);
+  readonly focusLatest = input(true);
+  readonly reloadToken = input(0);
 
   private readonly seriesApi = inject(SeriesService);
   private readonly measurementsApi = inject(MeasurementService);
   private readonly streams = inject(MEASUREMENT_STREAM);
   private readonly plot = inject(MEASUREMENT_PLOT);
+  private readonly clock = inject(CLOCK);
   private readonly destroyRef = inject(DestroyRef);
   private readonly attempt = signal(0);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('plot');
-  private readonly request = computed(() => ({ query: this.query(), attempt: this.attempt() }));
+  private readonly request = computed(() => ({
+    query: this.query(),
+    slideMs: this.slideMs(),
+    focusLatest: this.focusLatest(),
+    attempt: this.attempt(),
+    reloadToken: this.reloadToken(),
+  }));
   private readonly listening = computed(() => {
     const status = this.state().status;
     return this.live() && (status === 'ready' || status === 'empty');
@@ -81,8 +92,10 @@ export class WykresPomiarow {
 
   constructor() {
     effect((onCleanup) => {
-      const { query } = this.request();
-      const subscription = this.load(query).subscribe((next) => this.state.set(next));
+      const { query, slideMs, focusLatest } = this.request();
+      const subscription = this.load(query, slideMs, focusLatest).subscribe((next) => {
+        this.state.set(next);
+      });
       onCleanup(() => subscription.unsubscribe());
     });
 
@@ -152,27 +165,20 @@ export class WykresPomiarow {
     return line.points.reduce((max, point) => Math.max(max, point.value), Number.NEGATIVE_INFINITY);
   }
 
-  private load(query: MeasurementQuery, showLoading = true) {
+  private load(
+    query: MeasurementQuery,
+    slideMs: number | null,
+    focusLatest: boolean,
+    showLoading = true,
+  ) {
     const request: MeasurementQuery = { sort: '-timestamp', limit: RESULT_LIMIT, ...query };
     const response = forkJoin({
       series: this.seriesApi.list(),
       measurements: this.measurementsApi.list(request),
     }).pipe(
-      map(({ series, measurements }): ViewState => {
-        const summary = buildChartModel(series, measurements);
-        if (summary.lines.length === 0) {
-          return { status: 'empty', series, measurements };
-        }
-        const model = focusChartModel(summary);
-        return {
-          status: 'ready',
-          model,
-          summary,
-          note: chartNote(request, measurements, summary, model),
-          series,
-          measurements,
-        };
-      }),
+      map(({ series, measurements }): ViewState =>
+        this.present(series, measurements, request, slideMs, focusLatest),
+      ),
       catchError((error: unknown) =>
         of({ status: 'error' as const, message: toApiError(error).message }),
       ),
@@ -181,7 +187,8 @@ export class WykresPomiarow {
   }
 
   private catchUp(): void {
-    this.load(this.query(), false)
+    const { query, slideMs, focusLatest } = this.request();
+    this.load(query, slideMs, focusLatest, false)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((next) => {
         if (!this.live()) {
@@ -206,24 +213,42 @@ export class WykresPomiarow {
     if (next.measurements === current.measurements) {
       return;
     }
-    if (next.model.lines.length === 0) {
-      this.state.set({ status: 'empty', series: current.series, measurements: next.measurements });
-      return;
+    const view = this.present(
+      current.series,
+      next.measurements,
+      this.query(),
+      this.slideMs(),
+      this.focusLatest(),
+    );
+    this.state.set(view);
+    if (view.status === 'ready') {
+      this.handle?.update(view.model);
     }
-    const model = focusChartModel(next.model);
-    const limitNote =
-      current.status === 'ready' && current.note?.startsWith('Pokazano najnowsze')
-        ? current.note
-        : null;
-    this.state.set({
+  }
+
+  private present(
+    series: readonly Series[],
+    measurements: readonly Measurement[],
+    query: MeasurementQuery,
+    slideMs: number | null,
+    focusLatest: boolean,
+  ): ViewState {
+    const visible = measurements.filter((item) =>
+      measurementVisible(item, query, slideMs, this.clock()),
+    );
+    const summary = buildChartModel(series, visible);
+    if (summary.lines.length === 0) {
+      return { status: 'empty', series, measurements: visible };
+    }
+    const model = focusLatest ? focusChartModel(summary) : summary;
+    return {
       status: 'ready',
       model,
-      summary: next.model,
-      note: joinNotes(limitNote, focusNote(next.model, model)),
-      series: current.series,
-      measurements: next.measurements,
-    });
-    this.handle?.update(model);
+      summary,
+      note: chartNote(query, measurements, summary, model, focusLatest),
+      series,
+      measurements: visible,
+    };
   }
 }
 
@@ -232,19 +257,18 @@ function chartNote(
   measurements: readonly Measurement[],
   summary: ChartModel,
   model: ChartModel,
+  focusLatest: boolean,
 ): string | null {
   const limit = request.limit ?? RESULT_LIMIT;
   const limitNote =
     request.sort !== 'timestamp' && measurements.length >= limit
       ? `Pokazano najnowsze ${limit} pomiarów.`
       : null;
-  return joinNotes(limitNote, focusNote(summary, model));
-}
-
-function focusNote(summary: ChartModel, model: ChartModel): string | null {
-  return chartWasFocused(summary, model)
-    ? 'Wykres pokazuje najnowszy ciąg pomiarów, najwyżej z 30 minut. Odczyt serii podaje ostatnią wartość każdej serii.'
-    : null;
+  const focus =
+    focusLatest && chartWasFocused(summary, model)
+      ? 'Wykres pokazuje najnowszy ciąg pomiarów, najwyżej z 30 minut. Odczyt serii podaje ostatnią wartość każdej serii.'
+      : null;
+  return joinNotes(limitNote, focus);
 }
 
 function joinNotes(...notes: Array<string | null>): string | null {
