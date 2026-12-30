@@ -1,6 +1,6 @@
 import time
 
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.http import StreamingHttpResponse
 from django.views import View
 from rest_framework.renderers import JSONRenderer
@@ -42,7 +42,7 @@ def measurement_events(series_ids, sleep=time.sleep):
     try:
         yield ': connected\n\n'
         while True:
-            close_old_connections()
+            refresh_connection()
             rows = newer_measurements(last_id, series_ids)
             emitted = False
             for item in rows.iterator():
@@ -54,6 +54,12 @@ def measurement_events(series_ids, sleep=time.sleep):
             sleep(POLL_SECONDS)
     except GeneratorExit:
         return
+
+
+def refresh_connection():
+    if connection.in_atomic_block:
+        return
+    close_old_connections()
 
 
 def newer_measurements(after_id, series_ids):
