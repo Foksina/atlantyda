@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 from accounts.authentication import issue_access_token
 from accounts.models import User
 from measurements.models import Measurement
+from measurements.stream import measurement_events, newer_measurements
 from sensors.keys import hash_api_key
 from sensors.models import Sensor
 from series.models import Series
@@ -573,3 +574,105 @@ class MeasurementReadApiTests(TestCase):
         self.assertIsNotNone(sensors.json()[0]['lastMeasurementAt'])
         self.assertNotIn(self.api_key, series.content.decode())
         self.assertNotIn(self.sensor.api_key_hash, sensors.content.decode())
+
+
+class MeasurementStreamTests(TestCase):
+    def setUp(self):
+        self.client = APIClient(HTTP_HOST='localhost')
+        self.series = Series.objects.create(
+            name='Temperatura',
+            min_value=0,
+            max_value=10,
+            color='#1f77b4',
+        )
+        self.other_series = Series.objects.create(
+            name='Ciśnienie',
+            min_value=0,
+            max_value=200,
+            color='#aabbcc',
+        )
+        self.sensor = Sensor.objects.create(
+            name='Czujnik A',
+            series=self.series,
+            api_key_hash=hash_api_key('a' * 40),
+        )
+        self.other = Sensor.objects.create(
+            name='Czujnik B',
+            series=self.other_series,
+            api_key_hash=hash_api_key('b' * 40),
+        )
+        self.measured_at = datetime(2026, 1, 10, 10, 0, tzinfo=datetime_timezone.utc)
+
+    def test_stream_is_an_event_stream(self):
+        with patch(
+            'measurements.stream.measurement_events',
+            return_value=iter(['event: measurement\ndata: {}\n\n']),
+        ):
+            response = self.client.get('/api/measurements/stream')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/event-stream', response['Content-Type'])
+        self.assertEqual(response['Cache-Control'], 'no-cache')
+        self.assertEqual(
+            b''.join(response.streaming_content),
+            b'event: measurement\ndata: {}\n\n',
+        )
+
+    def test_invalid_series_is_rejected_before_streaming(self):
+        response = self.client.get('/api/measurements/stream', {'series': 'abc'})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('problem+json', response['Content-Type'])
+        self.assertEqual(response.json()['errors'][0]['field'], 'series')
+
+    def test_newer_rows_keep_the_series_filter(self):
+        first = Measurement.objects.create(
+            sensor=self.sensor,
+            value=4,
+            timestamp=self.measured_at,
+        )
+        Measurement.objects.create(
+            sensor=self.other,
+            value=9,
+            timestamp=self.measured_at + timedelta(minutes=1),
+        )
+        later = Measurement.objects.create(
+            sensor=self.sensor,
+            value=5,
+            timestamp=self.measured_at + timedelta(minutes=2),
+        )
+
+        rows = list(newer_measurements(first.id, [self.series.id]))
+
+        self.assertEqual([item.id for item in rows], [later.id])
+
+    def test_events_include_only_rows_saved_after_connect(self):
+        Measurement.objects.create(
+            sensor=self.sensor,
+            value=4,
+            timestamp=self.measured_at,
+        )
+        created = {'done': False}
+
+        def sleeper(_seconds):
+            if not created['done']:
+                created['done'] = True
+                Measurement.objects.create(
+                    sensor=self.sensor,
+                    value=6.5,
+                    timestamp=self.measured_at + timedelta(minutes=5),
+                )
+                return
+            raise InterruptedError
+
+        chunks = []
+        try:
+            for chunk in measurement_events(None, sleep=sleeper):
+                chunks.append(chunk)
+        except InterruptedError:
+            pass
+
+        body = ''.join(chunks)
+        self.assertIn(': connected', body)
+        self.assertEqual(body.count('event: measurement'), 1)
+        self.assertIn('6.5', body)
